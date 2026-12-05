@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { Inter, Archivo, JetBrains_Mono, Montserrat } from 'next/font/google'
+import { Inter, Archivo, JetBrains_Mono } from 'next/font/google'
 import '../styles.css'
 import { DEFAULT_DESCRIPTION, DEFAULT_OG_IMAGE, SITE_NAME, SITE_URL } from '@/lib/seo'
 
@@ -9,27 +9,19 @@ const inter = Inter({
   display: 'swap',
 })
 
-// Police d'affichage du club : grotesque sportive, plus typée que le sans par défaut
+// Police d'affichage du club : grotesque sportive, uniquement les graisses utilisées
 const archivo = Archivo({
   subsets: ['latin'],
   variable: '--font-display',
-  weight: ['400', '500', '600', '700', '800', '900'],
+  weight: ['400', '600', '700', '800', '900'],
   display: 'swap',
 })
 
-// Police des titres de la page d'accueil d'origine (voir src/app/(public)/page.tsx)
-const montserrat = Montserrat({
-  subsets: ['latin'],
-  variable: '--font-montserrat',
-  weight: ['400', '500', '600', '700', '800', '900'],
-  display: 'swap',
-})
-
-// Mono pour les labels éditoriaux (ticker, eyebrows, horaires)
+// Mono pour les labels éditoriaux (eyebrows, filtres, codes promo)
 const jetbrainsMono = JetBrains_Mono({
   subsets: ['latin'],
   variable: '--font-mono',
-  weight: ['400', '500', '700'],
+  weight: ['400', '700'],
   display: 'swap',
 })
 
@@ -88,7 +80,7 @@ export default function RootLayout({
   return (
     <html
       lang="fr"
-      className={`${inter.variable} ${archivo.variable} ${jetbrainsMono.variable} ${montserrat.variable}`}
+      className={`${inter.variable} ${archivo.variable} ${jetbrainsMono.variable}`}
     >
       <body className="min-h-screen antialiased">
         {children}

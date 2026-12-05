@@ -37,6 +37,11 @@ GitHub Actions (`.github/workflows/sync-matches.yml`) :
 
 Le job échoue si une équipe est en erreur, pour que le problème soit visible.
 
+À la fin du workflow, une étape non bloquante appelle `POST /api/revalidate/matchs`
+(protégé par `Authorization: Bearer $REVALIDATE_SECRET`) pour invalider immédiatement
+les pages et caches publics. Configurer le même secret (≥ 32 caractères) dans Vercel
+et dans les secrets GitHub de l'environnement `Production` (`REVALIDATE_SECRET`).
+
 ## Lancer à la main
 
 ```bash

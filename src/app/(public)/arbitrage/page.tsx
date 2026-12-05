@@ -1,9 +1,11 @@
 import { PageBackground } from '@/components/layout/PageBackground'
 import { ArbitrageForm, type MatchProposable } from '@/components/forms/ArbitrageForm'
 import { buildMetadata } from '@/lib/seo'
-import { prisma } from '@/lib/prisma'
-import { getReglagesArbitrage } from '@/lib/arbitrage-reglages'
 import { formatBareme } from '@/lib/arbitrage'
+import {
+  getCachedArbitrageMatchsRecents,
+  getCachedReglagesArbitrage,
+} from '@/lib/public-data'
 
 export const metadata = buildMetadata({
   title: 'Espace arbitres',
@@ -13,10 +15,8 @@ export const metadata = buildMetadata({
   nofollow: true,
 })
 
-// Les matchs récents et le barème changent peu : relus toutes les 10 minutes.
-export const revalidate = 600
-
-const JOUR = 24 * 60 * 60 * 1000
+// Page statique (ISR) : invalidée sur écriture des matchs ou des réglages arbitrage. Filet de 24 h.
+export const revalidate = 86400
 
 const jourParis = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Europe/Paris',
@@ -32,42 +32,24 @@ const heureParis = new Intl.DateTimeFormat('fr-FR', {
 })
 
 /** Les matchs à domicile des six dernières semaines, pour préremplir la note. */
-async function matchsRecents(): Promise<MatchProposable[]> {
-  const maintenant = Date.now()
-  try {
-    const matchs = await prisma.match.findMany({
-      where: {
-        domicile: true,
-        published: true,
-        date: { gte: new Date(maintenant - 45 * JOUR), lte: new Date(maintenant + JOUR) },
-      },
-      orderBy: { date: 'desc' },
-      take: 80,
-      select: {
-        id: true,
-        date: true,
-        adversaire: true,
-        lieu: true,
-        competition: true,
-        equipe: { select: { nom: true } },
-      },
-    })
-    return matchs.map((m) => ({
-      id: m.id,
-      jour: jourParis.format(m.date),
-      heure: heureParis.format(m.date),
-      categorie: m.equipe.nom,
-      adversaire: m.adversaire,
-      salle: m.lieu,
-    }))
-  } catch {
-    // Sans la liste, l'arbitre saisit son match à la main.
-    return []
-  }
+async function matchsRecents(now: Date): Promise<MatchProposable[]> {
+  const matchs = await getCachedArbitrageMatchsRecents(now)
+  return matchs.map((m) => ({
+    id: m.id,
+    jour: jourParis.format(m.date),
+    heure: heureParis.format(m.date),
+    categorie: m.equipe.nom,
+    adversaire: m.adversaire,
+    salle: m.lieu,
+  }))
 }
 
 export default async function ArbitragePage() {
-  const [matchs, reglages] = await Promise.all([matchsRecents(), getReglagesArbitrage()])
+  const now = new Date()
+  const [matchs, reglages] = await Promise.all([
+    matchsRecents(now),
+    getCachedReglagesArbitrage(),
+  ])
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-zinc-900">

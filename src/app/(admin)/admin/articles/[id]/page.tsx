@@ -1,4 +1,3 @@
-import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ExternalLink } from 'lucide-react'
 import { Button } from '@/components/admin/Button'
@@ -28,11 +27,16 @@ export default async function EditArticlePage({
         back={{ href: '/admin/articles', label: 'Articles' }}
         actions={
           <Button asChild variant="outline">
-            <Link href={`/actus/${article.slug}`} target="_blank" rel="noopener noreferrer">
+            {/* Lien natif : un préchargement <Link> activerait le Draft Mode avant le clic. */}
+            <a
+              href={`/api/admin/articles/${article.id}/apercu`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
               <ExternalLink aria-hidden="true" />
               Prévisualiser
               <span className="sr-only"> (nouvel onglet)</span>
-            </Link>
+            </a>
           </Button>
         }
       />

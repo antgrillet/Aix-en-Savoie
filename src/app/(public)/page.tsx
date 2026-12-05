@@ -1,11 +1,8 @@
-import { prisma } from '@/lib/prisma'
-import { getHeroBackgroundImage } from '@/lib/settings'
 import { bornesWeekend, formatHeure, FUSEAU_CLUB } from '@/lib/dates'
-import { filtreDateSaison } from '@/lib/saisons'
 import { getSaisonAffichee } from '@/lib/saison-courante'
 import { jourParis, libelleLieu } from '@/lib/resultats-weekend'
 import { codeEquipe, libelleCompetition, nomCourt } from '@/lib/visuels/composition'
-import { anton, scriptAffiche } from '@/lib/polices-affiche'
+import { anton, montserrat, scriptAffiche } from '@/lib/polices-affiche'
 import { HeroWelcome } from '@/components/home/HeroWelcome'
 import { FeaturedNews } from '@/components/home/FeaturedNews'
 import { EncartsMatchs, type CampEncart, type EncartProchain, type EncartResultat } from '@/components/home/EncartsMatchs'
@@ -17,8 +14,16 @@ import { ADRESSE_CLUB, getLieuDomicile, lienItineraire } from '@/lib/lieu-domici
 import { estNotreClub, issueDe, rangOrdinal } from '@/components/team-page/reperes'
 import { OrganizationSchema } from '@/components/seo/StructuredData'
 import { buildMetadata } from '@/lib/seo'
+import {
+  getCachedHeroBackgroundImage,
+  getCachedHomeArticles,
+  getCachedHomeEquipes,
+  getCachedHomeMatchs,
+  getCachedHomePartenaires,
+  getMatchWindowStart,
+} from '@/lib/public-data'
 
-export const revalidate = 300
+export const revalidate = 3600
 
 export const metadata = buildMetadata({
   title: 'Accueil',
@@ -70,78 +75,24 @@ export default async function HomePage() {
   const { debut: vendredi, fin: dimanche } = bornesWeekend(now)
   const saison = await getSaisonAffichee()
 
-  const selectMatch = {
-    id: true,
-    adversaire: true,
-    date: true,
-    lieu: true,
-    domicile: true,
-    competition: true,
-    scoreEquipe: true,
-    scoreAdversaire: true,
-    termine: true,
-    logoAdversaire: true,
-  } as const
-
-  const [featuredArticles, equipes, matchsExterieur, heroBackgroundImage, lieuDomicile] = await Promise.all([
-    // Un article à la une et les trois suivants
-    prisma.article.findMany({
-      where: { published: true },
-      orderBy: { date: 'desc' },
-      take: 4,
-      select: { id: true, titre: true, categorie: true, date: true, image: true, resume: true, slug: true },
-    }),
-    // Toutes les équipes publiées, dans l'ordre du club (SM1, SF1, SM2, autres seniors, -18, -15…)
-    prisma.equipe.findMany({
-      where: { published: true },
-      orderBy: { ordre: 'asc' },
-      select: {
-        id: true,
-        nom: true,
-        categorie: true,
-        genre: true,
-        slug: true,
-        featured: true,
-        classement: { orderBy: { position: 'asc' }, select: { position: true, club: true } },
-        // Dernier résultat de la saison affichée
-        matchs: {
-          where: {
-            published: true,
-            termine: true,
-            date: filtreDateSaison(saison),
-            scoreEquipe: { not: null },
-            scoreAdversaire: { not: null },
-          },
-          orderBy: { date: 'desc' },
-          take: 1,
-          select: selectMatch,
-        },
-      },
-    }),
-    prisma.match.count({
-      where: { published: true, domicile: false, date: { gte: vendredi, lte: dimanche }, equipe: { published: true } },
-    }),
-    getHeroBackgroundImage(),
+  const [
+    featuredArticles,
+    equipes,
+    { prochainsPharesCandidats, matchsDomicile, matchsExterieur },
+    featuredPartenaires,
+    heroBackgroundImage,
+    lieuDomicile,
+  ] = await Promise.all([
+    getCachedHomeArticles(),
+    getCachedHomeEquipes(String(saison)),
+    getCachedHomeMatchs(vendredi.toISOString(), dimanche.toISOString(), getMatchWindowStart(now)),
+    getCachedHomePartenaires(),
+    getCachedHeroBackgroundImage(),
     getLieuDomicile(),
   ])
 
   const equipeParId = new Map(equipes.map((e) => [e.id, e]))
   const idsPhares = equipes.filter((e) => e.featured).map((e) => e.id)
-
-  const [prochainsPhares, matchsDomicile] = await Promise.all([
-    prisma.match.findMany({
-      // Matchs à domicile seulement : le hero montre ce qu'on peut venir voir au gymnase
-      where: { equipeId: { in: idsPhares }, published: true, termine: false, domicile: true, date: { gte: now } },
-      orderBy: { date: 'asc' },
-      take: 1,
-      select: { ...selectMatch, equipeId: true },
-    }),
-    prisma.match.findMany({
-      where: { published: true, domicile: true, date: { gte: vendredi, lte: dimanche }, equipe: { published: true } },
-      orderBy: { date: 'asc' },
-      select: { ...selectMatch, equipeId: true },
-    }),
-  ])
 
   const rangDe = (equipe: (typeof equipes)[number]) => {
     const notre = equipe.classement.find((l) => estNotreClub(l.club))
@@ -169,7 +120,7 @@ export default async function HomePage() {
   })
 
   // Hero : prochain match à domicile d'une équipe phare, le plus proche dans le temps
-  const prochainMatch = prochainsPhares[0]
+  const prochainMatch = prochainsPharesCandidats.find((m) => m.date >= now)
   let prochain: EncartProchain | null = null
   if (prochainMatch) {
     const equipe = equipeParId.get(prochainMatch.equipeId)
@@ -229,24 +180,11 @@ export default async function HomePage() {
   const salles = new Set(matchsDomicile.map((m) => libelleLieu(m.lieu, true)))
   const salleUnique = salles.size === 1 ? [...salles][0] : null
 
-  // Partenaires : majeurs d'abord, sinon les partenaires publiés
-  const partenairesQuery = (majeurs: boolean) =>
-    prisma.partenaire.findMany({
-      where: majeurs ? { published: true, partenaire_majeur: true } : { published: true },
-      orderBy: { ordre: 'asc' },
-      take: 12,
-      select: { id: true, nom: true, logo: true, site: true, partenaire_majeur: true },
-    })
-  let featuredPartenaires = await partenairesQuery(true)
-  if (featuredPartenaires.length === 0) {
-    featuredPartenaires = await partenairesQuery(false)
-  }
-
   return (
     // Les titres gardent la police d'origine de la page d'accueil (Montserrat) ;
     // Anton et l'écriture manuscrite viennent des affiches du club
     <div
-      className={`${anton.variable} ${scriptAffiche.variable}`}
+      className={`${anton.variable} ${scriptAffiche.variable} ${montserrat.variable}`}
       style={{ ['--font-display' as string]: "var(--font-montserrat), 'Inter', sans-serif" }}
     >
       <OrganizationSchema />

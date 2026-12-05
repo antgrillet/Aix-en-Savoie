@@ -6,14 +6,7 @@ import { prisma } from '@/lib/prisma'
 import { articleSchema } from '@/lib/validations/article'
 import { requireAdmin } from '@/lib/auth-utils'
 import { deleteImage } from '@/lib/blob'
-
-function revalidateActusPublic(...slugs: (string | null | undefined)[]) {
-  revalidatePath('/actus')
-  revalidatePath('/')
-  for (const slug of new Set(slugs.filter(Boolean))) {
-    revalidatePath(`/actus/${slug}`)
-  }
-}
+import { revalidateArticlesPublic } from '@/lib/public-revalidation'
 
 export async function getArticles() {
   await requireAdmin()
@@ -66,7 +59,7 @@ export async function createArticle(formData: FormData) {
   })
 
   revalidatePath('/admin/articles')
-  revalidateActusPublic(slug)
+  revalidateArticlesPublic(slug)
   redirect('/admin/articles')
 }
 
@@ -121,7 +114,7 @@ export async function updateArticle(id: number, formData: FormData) {
 
   revalidatePath('/admin/articles')
   revalidatePath(`/admin/articles/${id}`)
-  revalidateActusPublic(slug, existing?.slug)
+  revalidateArticlesPublic(slug, existing?.slug)
   redirect('/admin/articles')
 }
 
@@ -137,7 +130,7 @@ export async function deleteArticle(id: number) {
   }
 
   revalidatePath('/admin/articles')
-  revalidateActusPublic(article?.slug)
+  revalidateArticlesPublic(article?.slug)
 }
 
 export async function togglePublished(id: number) {
@@ -152,7 +145,7 @@ export async function togglePublished(id: number) {
   })
 
   revalidatePath('/admin/articles')
-  revalidateActusPublic(article.slug)
+  revalidateArticlesPublic(article.slug)
 }
 
 export async function toggleVedette(id: number) {
@@ -167,5 +160,5 @@ export async function toggleVedette(id: number) {
   })
 
   revalidatePath('/admin/articles')
-  revalidateActusPublic(article.slug)
+  revalidateArticlesPublic(article.slug)
 }

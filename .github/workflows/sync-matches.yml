@@ -45,7 +45,33 @@ jobs:
 
       # Les donnees sont lues directement dans les pages FFHandball : aucun navigateur requis.
       - name: Run sync
+        id: sync
         run: bun run sync:matches
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DIRECT_URL: ${{ secrets.DIRECT_URL }}
+
+      # Les pages publiques sont servies depuis le cache Next : on l'invalide apres
+      # la synchro (y compris en cas d'echec partiel, certains matchs ont pu etre ecrits).
+      # Non bloquant si REVALIDATE_SECRET est absent : un avertissement est emis.
+      - name: Revalidate public pages
+        if: ${{ !cancelled() && (steps.sync.outcome == 'success' || steps.sync.outcome == 'failure') }}
+        continue-on-error: true
+        env:
+          REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
+          SITE_URL: ${{ vars.SITE_URL || 'https://www.hbcaixensavoie.fr' }}
+        run: |
+          if [ -z "$REVALIDATE_SECRET" ]; then
+            echo "::warning::REVALIDATE_SECRET absent : pages publiques non invalidees apres la synchro."
+            exit 0
+          fi
+          status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+            --retry 3 --retry-all-errors --max-time 30 \
+            -X POST \
+            -H "Authorization: Bearer ${REVALIDATE_SECRET}" \
+            "${SITE_URL}/api/revalidate/matchs") || status="000"
+          if [ "$status" != "200" ]; then
+            echo "::error::Revalidation des pages publiques en echec (HTTP ${status})."
+            exit 1
+          fi
+          echo "Pages publiques invalidees."

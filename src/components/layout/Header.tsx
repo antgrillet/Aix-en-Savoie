@@ -3,9 +3,7 @@
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import { Menu, X, ChevronRight } from 'lucide-react'
-import { mobileMenuContainer, mobileMenuItem } from '@/lib/animations'
 
 interface NavigationItem {
   name: string
@@ -32,7 +30,6 @@ const allNavigation: NavigationItem[] = [
 ]
 
 export function Header() {
-  const shouldReduceMotion = useReducedMotion()
   const [isScrolled, setIsScrolled] = useState(false)
   const [isVisible, setIsVisible] = useState(true)
   const [lastScrollY, setLastScrollY] = useState(0)
@@ -61,9 +58,18 @@ export function Header() {
       setLastScrollY(currentScrollY)
     }
 
-    window.addEventListener('scroll', handleScroll)
+    window.addEventListener('scroll', handleScroll, { passive: true })
     return () => window.removeEventListener('scroll', handleScroll)
   }, [lastScrollY])
+
+  useEffect(() => {
+    if (!isMobileMenuOpen) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsMobileMenuOpen(false)
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [isMobileMenuOpen])
 
   return (
     <>
@@ -150,7 +156,7 @@ export function Header() {
               aria-expanded={isMobileMenuOpen}
               aria-controls="mobile-menu"
             >
-                            {isMobileMenuOpen ? (
+              {isMobileMenuOpen ? (
                 <X className="w-7 h-7 text-white" />
               ) : (
                 <Menu className="w-6 h-6 text-white" />
@@ -160,54 +166,52 @@ export function Header() {
         </div>
       </header>
 
-      {/* Mobile Menu - Outside header */}
-      <AnimatePresence>
-        {isMobileMenuOpen && (
-          <motion.div
-            variants={shouldReduceMotion ? undefined : mobileMenuContainer}
-            initial={shouldReduceMotion ? { opacity: 0 } : 'hidden'}
-            animate={shouldReduceMotion ? { opacity: 1 } : 'visible'}
-            exit={shouldReduceMotion ? { opacity: 0 } : 'exit'}
-            id="mobile-menu"
-            className="fixed inset-0 bg-gradient-to-br from-black/95 via-zinc-900/95 to-black/95 backdrop-blur-xl z-[45] overflow-auto pt-24"
-          >
-            <nav className="p-6">
-              <ul className="space-y-1">
-                {allNavigation.map((item, index) => (
-                  <motion.li
-                    key={item.name}
-                    variants={shouldReduceMotion ? undefined : mobileMenuItem}
-                    custom={index}
-                    className="relative overflow-hidden"
+      {/* Mobile Menu - Outside header (transitions CSS, sans framer-motion) */}
+      <div
+        id="mobile-menu"
+        aria-hidden={!isMobileMenuOpen}
+        inert={!isMobileMenuOpen}
+        data-open={isMobileMenuOpen ? 'true' : 'false'}
+        className="mobile-menu-panel fixed inset-0 bg-gradient-to-br from-black/95 via-zinc-900/95 to-black/95 backdrop-blur-xl z-[45] overflow-auto pt-24 xl:hidden"
+      >
+        <nav className="p-6">
+          <ul className="space-y-1">
+            {allNavigation.map((item, index) => (
+              <li
+                key={item.name}
+                style={{
+                  transitionDelay: isMobileMenuOpen ? `${100 + index * 50}ms` : '0ms',
+                }}
+                className={`relative overflow-hidden transition-[opacity,transform] duration-300 ease-out motion-reduce:transition-none motion-reduce:translate-x-0 ${
+                  isMobileMenuOpen ? 'opacity-100 translate-x-0' : 'opacity-0 -translate-x-5'
+                }`}
+              >
+                {item.external ? (
+                  <a
+                    href={item.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="group py-5 px-6 text-white hover:text-orange-500 transition-[color,transform,background-color] duration-300 hover:translate-x-2 flex items-center justify-between font-display text-2xl font-bold rounded-xl hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:bg-white/5"
                   >
-                    {item.external ? (
-                      <a
-                        href={item.href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="group block py-5 px-6 text-white hover:text-orange-500 transition-[color,transform,background-color] duration-300 hover:translate-x-2 flex items-center justify-between font-display text-2xl font-bold rounded-xl hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:bg-white/5"
-                      >
-                        <span>{item.name}</span>
-                        <ChevronRight className="h-6 w-6 group-hover:text-orange-500 transition-colors" />
-                      </a>
-                    ) : (
-                      <Link
-                        href={item.href}
-                        onClick={() => setIsMobileMenuOpen(false)}
-                        className="group block py-5 px-6 text-white hover:text-orange-500 transition-[color,transform,background-color] duration-300 hover:translate-x-2 flex items-center justify-between font-display text-2xl font-bold rounded-xl hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:bg-white/5"
-                      >
-                        <span>{item.name}</span>
-                        <ChevronRight className="h-6 w-6 group-hover:text-orange-500 transition-colors" />
-                      </Link>
-                    )}
-                    <div className="w-full h-px bg-gradient-to-r from-transparent via-orange-500/20 to-transparent" />
-                  </motion.li>
-                ))}
-              </ul>
-            </nav>
-          </motion.div>
-        )}
-      </AnimatePresence>
+                    <span>{item.name}</span>
+                    <ChevronRight className="h-6 w-6 group-hover:text-orange-500 transition-colors" />
+                  </a>
+                ) : (
+                  <Link
+                    href={item.href}
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className="group py-5 px-6 text-white hover:text-orange-500 transition-[color,transform,background-color] duration-300 hover:translate-x-2 flex items-center justify-between font-display text-2xl font-bold rounded-xl hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:bg-white/5"
+                  >
+                    <span>{item.name}</span>
+                    <ChevronRight className="h-6 w-6 group-hover:text-orange-500 transition-colors" />
+                  </Link>
+                )}
+                <div className="w-full h-px bg-gradient-to-r from-transparent via-orange-500/20 to-transparent" />
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </div>
     </>
   )
 }

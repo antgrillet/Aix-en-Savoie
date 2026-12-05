@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation'
+import { draftMode } from 'next/headers'
 import { prisma } from '@/lib/prisma'
 import { normalizeImagePath } from '@/lib/utils'
 import { calculateReadingTime } from '@/lib/reading-time'
@@ -13,8 +14,15 @@ import { trouverEquipeLiee } from '@/components/article/equipe-liee'
 import { getServerSession } from '@/lib/auth-utils'
 import { ArticleSchema, BreadcrumbSchema } from '@/components/seo/StructuredData'
 import { buildMetadata, SITE_URL } from '@/lib/seo'
+import {
+  getCachedArticleBySlug,
+  getCachedArticleLireAussi,
+  getCachedEquipeContexteArticle,
+  getCachedPublishedEquipesLight,
+  getMatchWindowStart,
+} from '@/lib/public-data'
 
-export const revalidate = 1800
+export const revalidate = 86400
 
 interface ArticlePageProps {
   params: Promise<{
@@ -22,18 +30,21 @@ interface ArticlePageProps {
   }>
 }
 
+export async function generateStaticParams() {
+  try {
+    const articles = await prisma.article.findMany({
+      where: { published: true },
+      select: { slug: true },
+    })
+    return articles.map(({ slug }) => ({ slug }))
+  } catch {
+    return []
+  }
+}
+
 export async function generateMetadata({ params }: ArticlePageProps) {
   const { slug } = await params
-  const article = await prisma.article.findUnique({
-    where: { slug, published: true },
-    select: {
-      titre: true,
-      resume: true,
-      image: true,
-      slug: true,
-      date: true,
-    },
-  })
+  const article = await getCachedArticleBySlug(slug)
 
   if (!article) {
     return buildMetadata({
@@ -55,84 +66,36 @@ export async function generateMetadata({ params }: ArticlePageProps) {
 
 export default async function ArticlePage({ params }: ArticlePageProps) {
   const { slug } = await params
-  const session = await getServerSession()
+  // La prévisualisation des brouillons passe par le Draft Mode, activé par
+  // /api/admin/articles/[id]/apercu : sans lui, la page reste statique (ISR)
+  // et ne lit ni cookies ni session.
+  const { isEnabled: isPreview } = await draftMode()
+  const session = isPreview ? await getServerSession() : null
   const isAdmin = session?.user?.role === 'admin'
 
-  // Récupérer l'article - autoriser les non publiés pour les admins
-  const article = await prisma.article.findUnique({
-    where: {
-      slug,
-      ...(isAdmin ? {} : { published: true }),
-    },
-  })
+  const article = isAdmin
+    ? await prisma.article.findUnique({ where: { slug } })
+    : await getCachedArticleBySlug(slug)
 
   if (!article) {
     notFound()
   }
 
-  const articleSelect = {
-    id: true,
-    titre: true,
-    slug: true,
-    image: true,
-    date: true,
-  } as const
-
-  const [similarArticles, equipes] = await Promise.all([
-    prisma.article.findMany({
-      where: {
-        published: true,
-        categorie: article.categorie,
-        NOT: { id: article.id },
-      },
-      take: 3,
-      orderBy: { date: 'desc' },
-      select: articleSelect,
-    }),
-    prisma.equipe.findMany({
-      where: { published: true },
-      orderBy: { ordre: 'asc' },
-      select: { id: true, nom: true, categorie: true, slug: true },
-    }),
+  const now = new Date()
+  const [lireAussi, equipes] = await Promise.all([
+    getCachedArticleLireAussi(String(article.id), article.categorie),
+    getCachedPublishedEquipesLight(),
   ])
-
-  // « Lire aussi » : même catégorie d'abord, complété par les derniers articles
-  const lireAussi =
-    similarArticles.length >= 3
-      ? similarArticles
-      : [
-          ...similarArticles,
-          ...(await prisma.article.findMany({
-            where: {
-              published: true,
-              id: { notIn: [article.id, ...similarArticles.map((a) => a.id)] },
-            },
-            take: 3 - similarArticles.length,
-            orderBy: { date: 'desc' },
-            select: articleSelect,
-          })),
-        ]
 
   // Équipe dont parle l'article (déduite du titre et des tags) et son prochain match
   const equipeLiee = trouverEquipeLiee(article, equipes)
   let equipe: EquipeContexte | null = null
   if (equipeLiee) {
-    const [classement, prochainMatch] = await Promise.all([
-      prisma.classement.findMany({
-        where: { equipeId: equipeLiee.id },
-        select: { club: true, position: true },
-      }),
-      prisma.match.findFirst({
-        where: {
-          equipeId: equipeLiee.id,
-          published: true,
-          termine: false,
-          date: { gte: new Date() },
-        },
-        orderBy: { date: 'asc' },
-        select: { adversaire: true, date: true, domicile: true },
-      }),
-    ])
+    const { classement, prochainsMatchs } = await getCachedEquipeContexteArticle(
+      String(equipeLiee.id),
+      getMatchWindowStart(now)
+    )
+    const prochainMatch = prochainsMatchs.find((match) => match.date >= now) ?? null
     const notreLigne = classement.find((ligne) => {
       const club = ligne.club.toUpperCase()
       return club.includes('HBC AIX') || club.includes('AIX EN SAVOIE')

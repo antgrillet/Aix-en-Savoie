@@ -6,22 +6,21 @@ import { prisma } from '@/lib/prisma'
 import { requireAdmin } from '@/lib/auth-utils'
 import { lireMatchFormData } from '@/lib/validations/match'
 import { filtreDateSaison, saisonDe } from '@/lib/saisons'
+import { revalidateMatchsPublic as revalidateMatchsPublicCache } from '@/lib/public-revalidation'
 
 async function revalidateMatchsPublic(...equipeIds: (number | null | undefined)[]) {
-  revalidatePath('/')
-  revalidatePath('/equipes')
-
   const ids = [...new Set(equipeIds.filter((id): id is number => typeof id === 'number'))]
-  if (ids.length === 0) return
+  if (ids.length === 0) {
+    revalidateMatchsPublicCache()
+    return
+  }
 
   const equipes = await prisma.equipe.findMany({
     where: { id: { in: ids } },
     select: { slug: true },
   })
 
-  for (const equipe of equipes) {
-    revalidatePath(`/equipes/${equipe.slug}`)
-  }
+  revalidateMatchsPublicCache(...equipes.map((equipe) => equipe.slug))
 }
 
 /** Matchs d'une saison (année de début), ou de toutes si `null`. */

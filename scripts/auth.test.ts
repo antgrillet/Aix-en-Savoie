@@ -163,6 +163,20 @@ test('redirects anonymous admin requests to login', async () => {
   assert.equal(response.headers.get('location'), 'https://www.hbcaixensavoie.fr/login?from=%2Fadmin%2Farticles')
 })
 
+test('rewrites filtered /actus queries to the static internal route without changing /actus default', async () => {
+  const defaultRes = await proxy(new NextRequest('https://www.hbcaixensavoie.fr/actus'))
+  assert.equal(defaultRes.headers.get('x-middleware-next'), '1')
+  assert.equal(defaultRes.headers.get('x-middleware-rewrite'), null)
+
+  const tousRes = await proxy(new NextRequest('https://www.hbcaixensavoie.fr/actus?categorie=TOUS&page=1'))
+  assert.equal(tousRes.headers.get('x-middleware-next'), '1')
+  assert.equal(tousRes.headers.get('x-middleware-rewrite'), null)
+
+  const filteredRes = await proxy(new NextRequest('https://www.hbcaixensavoie.fr/actus?categorie=CLUB&page=2'))
+  const rewriteUrl = filteredRes.headers.get('x-middleware-rewrite')
+  assert.ok(rewriteUrl?.startsWith('https://www.hbcaixensavoie.fr/actus-filtres/'))
+})
+
 test('signs in a credential account without an issuer column and validates its HTTPS session', async () => {
   const userId = 'existing-admin'
   const email = 'admin@example.invalid'

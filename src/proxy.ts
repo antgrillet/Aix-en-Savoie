@@ -1,9 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSessionCookie } from 'better-auth/cookies'
 import { auth } from '@/lib/auth'
+import { encodeActusView, parseActusSearchParams } from '@/lib/actus-view'
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname
+
+  // Variantes filtrées/paginées de /actus : réécriture vers la route statique
+  // interne, l'URL publique ne change pas (voir src/lib/actus-view.ts).
+  if (pathname === '/actus') {
+    const view = parseActusSearchParams(request.nextUrl.searchParams)
+    if (!view) return NextResponse.next()
+
+    const target = new URL(`/actus-filtres/${encodeActusView(view)}`, request.url)
+    return NextResponse.rewrite(target)
+  }
 
   if (!pathname.startsWith('/admin')) return NextResponse.next()
 
@@ -25,5 +36,8 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     '/admin/:path*',
+    // Le proxy ne s'exécute sur /actus que si un paramètre de vue est présent.
+    { source: '/actus', has: [{ type: 'query', key: 'categorie' }] },
+    { source: '/actus', has: [{ type: 'query', key: 'page' }] },
   ],
 }

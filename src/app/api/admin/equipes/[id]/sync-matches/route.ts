@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { revalidatePath } from 'next/cache'
 import { prisma } from '@/lib/prisma'
 import { sessionAdmin } from '@/lib/auth-utils'
 import { syncTeamMatches } from '@/lib/sync-matches'
+import { revalidateMatchsPublic } from '@/lib/public-revalidation'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -50,9 +50,7 @@ export async function POST(
     )
   }
 
-  revalidatePath('/')
-  revalidatePath('/equipes')
-  revalidatePath(`/equipes/${equipe.slug}`)
+  revalidateMatchsPublic(equipe.slug)
 
   return NextResponse.json({
     success: true,

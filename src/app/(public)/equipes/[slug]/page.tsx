@@ -7,15 +7,16 @@ import { normalizeImagePath } from '@/lib/utils'
 import { BreadcrumbSchema } from '@/components/seo/StructuredData'
 import { buildMetadata, excerptFromHtml } from '@/lib/seo'
 import { assainirHtml } from '@/lib/html'
-import { filtreDateSaison, libelleSaison } from '@/lib/saisons'
+import { libelleSaison } from '@/lib/saisons'
 import { getSaisonAffichee } from '@/lib/saison-courante'
+import { getCachedEquipeBySlug } from '@/lib/public-data'
 import { calculerReperes, logosParClub } from '@/components/team-page/reperes'
 import { ReperesEquipe } from '@/components/team-page/ReperesEquipe'
 import { CalendrierEquipe } from '@/components/team-page/CalendrierEquipe'
 import { ClassementEquipe } from '@/components/team-page/ClassementEquipe'
 import { EntrainementsEquipe, RejoindreEquipe } from '@/components/team-page/EntrainementsEquipe'
 
-export const revalidate = 1800
+export const revalidate = 3600
 
 interface EquipePageProps {
   params: Promise<{
@@ -23,17 +24,22 @@ interface EquipePageProps {
   }>
 }
 
+export async function generateStaticParams() {
+  try {
+    const equipes = await prisma.equipe.findMany({
+      where: { published: true },
+      select: { slug: true },
+    })
+    return equipes.map(({ slug }) => ({ slug }))
+  } catch {
+    return []
+  }
+}
+
 export async function generateMetadata({ params }: EquipePageProps) {
   const { slug } = await params
-  const equipe = await prisma.equipe.findUnique({
-    where: { slug, published: true },
-    select: {
-      nom: true,
-      description: true,
-      photo: true,
-      slug: true,
-    },
-  })
+  const saison = await getSaisonAffichee()
+  const equipe = await getCachedEquipeBySlug(slug, saison)
 
   if (!equipe) {
     return buildMetadata({
@@ -55,27 +61,7 @@ export async function generateMetadata({ params }: EquipePageProps) {
 export default async function EquipePage({ params }: EquipePageProps) {
   const { slug } = await params
   const saison = await getSaisonAffichee()
-
-  const equipe = await prisma.equipe.findUnique({
-    where: { slug, published: true },
-    include: {
-      entrainements: true,
-      matchs: {
-        where: {
-          published: true,
-          date: filtreDateSaison(saison),
-        },
-        orderBy: {
-          date: 'asc',
-        },
-      },
-      classement: {
-        orderBy: {
-          position: 'asc',
-        },
-      },
-    },
-  })
+  const equipe = await getCachedEquipeBySlug(slug, saison)
 
   if (!equipe) {
     notFound()

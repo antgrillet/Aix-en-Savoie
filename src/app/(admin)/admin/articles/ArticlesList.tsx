@@ -212,7 +212,7 @@ export function ArticlesList({ initialArticles, initialStatus = 'all' }: Article
               {
                 label: 'Prévisualiser',
                 icon: ExternalLink,
-                href: `/actus/${article.slug}`,
+                href: `/api/admin/articles/${article.id}/apercu`,
                 external: true,
               },
               {

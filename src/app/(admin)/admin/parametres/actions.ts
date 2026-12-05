@@ -6,8 +6,8 @@ import { deleteImage } from '@/lib/blob'
 import { updateHeroBackgroundImage, getSetting, updatePageBackgroundImage, getPageBackgroundImage, updateSetting } from '@/lib/settings'
 import { lireSaison } from '@/lib/saisons'
 import { CLE_SAISON_AFFICHEE } from '@/lib/saison-courante'
-import { prisma } from '@/lib/prisma'
 import { imageDeFondSchema, pageAvecFondSchema } from '@/lib/validations/setting'
+import { revalidateSaisonPublic, revalidateSettingsPublic } from '@/lib/public-revalidation'
 
 export async function getHeroBackground() {
   await requireAdmin()
@@ -35,7 +35,7 @@ export async function updateHeroBackground(formData: FormData) {
     await deleteImage(existingSetting.value)
   }
 
-  revalidatePath('/')
+  revalidateSettingsPublic('hero')
   revalidatePath('/admin/parametres')
 }
 
@@ -50,7 +50,7 @@ export async function removeHeroBackground() {
     await deleteImage(existingSetting.value)
   }
 
-  revalidatePath('/')
+  revalidateSettingsPublic('hero')
   revalidatePath('/admin/parametres')
 }
 
@@ -85,7 +85,7 @@ export async function updatePageBackground(formData: FormData) {
     await deleteImage(existingSetting)
   }
 
-  revalidatePath(`/${page}`)
+  revalidateSettingsPublic(page)
   revalidatePath('/admin/parametres')
 }
 
@@ -102,7 +102,7 @@ export async function removePageBackground(pageDemandee: string) {
     await deleteImage(existingSetting)
   }
 
-  revalidatePath(`/${page}`)
+  revalidateSettingsPublic(page)
   revalidatePath('/admin/parametres')
 }
 
@@ -120,5 +120,5 @@ export async function updateSaisonAffichee(valeur: string) {
 
   await updateSetting(CLE_SAISON_AFFICHEE, enregistree, session.user.id)
 
-  revalidatePath('/', 'layout')
+  revalidateSaisonPublic()
 }

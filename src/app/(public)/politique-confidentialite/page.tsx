@@ -1,5 +1,5 @@
 import { PageBackground } from '@/components/layout/PageBackground'
-import { getPageBackgroundImage } from '@/lib/settings'
+import { getCachedPageBackgroundImage } from '@/lib/public-data'
 import { BreadcrumbSchema } from '@/components/seo/StructuredData'
 import { buildMetadata } from '@/lib/seo'
 
@@ -10,7 +10,7 @@ export const metadata = buildMetadata({
 })
 
 export default async function PolitiqueConfidentialitePage() {
-  const backgroundImage = await getPageBackgroundImage('legal')
+  const backgroundImage = await getCachedPageBackgroundImage('legal')
 
   return (
     <div className="min-h-screen bg-zinc-900 relative overflow-hidden">

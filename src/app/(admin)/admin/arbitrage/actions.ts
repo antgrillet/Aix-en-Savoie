@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { prisma } from '@/lib/prisma'
 import { requireAdmin } from '@/lib/auth-utils'
 import { updateSetting } from '@/lib/settings'
+import { revalidateArbitragePublic } from '@/lib/public-revalidation'
 import {
   CLE_BAREME_KM,
   CLE_EMAIL_COMPTABLE,
@@ -261,7 +262,7 @@ export async function enregistrerReglagesArbitrage(saisie: {
   await updateSetting(CLE_EMAIL_COMPTABLE, parsed.data.emailComptable, session.user.id)
   await updateSetting(CLE_BAREME_KM, centimesEnSaisie(parsed.data.bareme), session.user.id)
   revalidatePath('/admin/parametres')
-  revalidatePath('/arbitrage')
+  revalidateArbitragePublic()
   return { ok: true, message: 'Réglages des notes d’arbitrage enregistrés' }
 }
 

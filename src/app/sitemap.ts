@@ -1,36 +1,12 @@
 import { MetadataRoute } from 'next'
-import { prisma } from '@/lib/prisma'
 import { SITE_URL } from '@/lib/seo'
+import { getCachedSitemapData } from '@/lib/public-data'
+
+export const revalidate = 86400
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = SITE_URL
-
-  const articles = await prisma.article.findMany({
-    where: { published: true },
-    select: {
-      slug: true,
-      updatedAt: true,
-    },
-  })
-
-  const equipes = await prisma.equipe.findMany({
-    where: { published: true },
-    select: {
-      slug: true,
-      updatedAt: true,
-    },
-  })
-
-  const partenaires = await prisma.partenaire.findMany({
-    where: {
-      published: true,
-      slug: { not: null },
-    },
-    select: {
-      slug: true,
-      updatedAt: true,
-    },
-  })
+  const { articles, equipes, partenaires } = await getCachedSitemapData()
 
   const articleUrls = articles.map((article) => ({
     url: `${baseUrl}/actus/${article.slug}`,

@@ -1,6 +1,7 @@
 import { put } from '@vercel/blob'
 import { NextResponse } from 'next/server'
 import { getServerSession } from '@/lib/auth-utils'
+import { optimizeUploadedImage, replaceFileExtension } from '@/lib/image-upload'
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024
 
@@ -27,7 +28,7 @@ const ALLOWED_FOLDERS = [
 function nomSur(nom: string): string {
   const propre = nom
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-zA-Z0-9._-]+/g, '-')
     .replace(/^[-.]+/, '')
     .slice(-80)
@@ -68,11 +69,24 @@ export async function POST(request: Request) {
       )
     }
 
-    const pathname = `${folder}/${Date.now()}-${nomSur(file.name)}`
+    const inputBuffer = Buffer.from(await file.arrayBuffer())
+    let optimized
+    try {
+      optimized = await optimizeUploadedImage(inputBuffer, file.type)
+    } catch {
+      return NextResponse.json(
+        { error: 'Image invalide ou corrompue.' },
+        { status: 400 }
+      )
+    }
 
-    const blob = await put(pathname, file, {
+    const filename = replaceFileExtension(nomSur(file.name), optimized.extension)
+    const pathname = `${folder}/${Date.now()}-${filename}`
+
+    const blob = await put(pathname, optimized.buffer, {
       access: 'public',
       addRandomSuffix: true,
+      contentType: optimized.contentType,
     })
 
     return NextResponse.json({ url: blob.url })

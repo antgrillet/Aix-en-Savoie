@@ -8,6 +8,7 @@ import { partenaireSchema } from '@/lib/validations/partenaire'
 import { ordreSchema } from '@/lib/validations/ordre'
 import { requireAdmin } from '@/lib/auth-utils'
 import { deleteImage } from '@/lib/blob'
+import { revalidatePartenairesPublic } from '@/lib/public-revalidation'
 
 function generateSlug(nom: string): string {
   return nom
@@ -122,7 +123,7 @@ export async function createPartenaire(formData: FormData) {
   })
 
   revalidatePath('/admin/partenaires')
-  revalidatePath('/partenaires')
+  revalidatePartenairesPublic(slug)
   redirect('/admin/partenaires')
 }
 
@@ -210,13 +211,7 @@ export async function updatePartenaire(id: number, formData: FormData) {
 
   revalidatePath('/admin/partenaires')
   revalidatePath(`/admin/partenaires/${id}`)
-  revalidatePath('/partenaires')
-  if (existing?.slug) {
-    revalidatePath(`/partenaires/${existing.slug}`)
-  }
-  if (slug) {
-    revalidatePath(`/partenaires/${slug}`)
-  }
+  revalidatePartenairesPublic(slug, existing?.slug)
   redirect('/admin/partenaires')
 }
 
@@ -232,6 +227,7 @@ export async function deletePartenaire(id: number) {
   }
 
   revalidatePath('/admin/partenaires')
+  revalidatePartenairesPublic(partenaire?.slug)
 }
 
 export async function togglePublished(id: number) {
@@ -246,6 +242,7 @@ export async function togglePublished(id: number) {
   })
 
   revalidatePath('/admin/partenaires')
+  revalidatePartenairesPublic(partenaire.slug)
 }
 
 export async function updateOrdre(updates: { id: number; ordre: number }[]) {
@@ -263,6 +260,7 @@ export async function updateOrdre(updates: { id: number; ordre: number }[]) {
   )
 
   revalidatePath('/admin/partenaires')
+  revalidatePartenairesPublic()
 }
 
 export async function deleteMultiplePartenaires(ids: number[]) {
@@ -284,4 +282,5 @@ export async function deleteMultiplePartenaires(ids: number[]) {
   }
 
   revalidatePath('/admin/partenaires')
+  revalidatePartenairesPublic(...partenaires.map((partenaire) => partenaire.slug))
 }

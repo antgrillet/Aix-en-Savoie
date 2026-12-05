@@ -4,7 +4,7 @@ import type { LucideIcon } from 'lucide-react'
 import { MapPin, Mail, Clock, Navigation, ArrowRight } from 'lucide-react'
 import { ContactForm } from '@/components/forms/ContactForm'
 import { PageBackground } from '@/components/layout/PageBackground'
-import { getPageBackgroundImage } from '@/lib/settings'
+import { getCachedPageBackgroundImage } from '@/lib/public-data'
 import { getLieuDomicile, lienItineraire } from '@/lib/lieu-domicile'
 import { BreadcrumbSchema } from '@/components/seo/StructuredData'
 import { buildMetadata } from '@/lib/seo'
@@ -48,7 +48,7 @@ function InfoCard({
 
 export default async function ContactPage() {
   const [photo, lieuDomicile] = await Promise.all([
-    getPageBackgroundImage('contact'),
+    getCachedPageBackgroundImage('contact'),
     getLieuDomicile(),
   ])
 

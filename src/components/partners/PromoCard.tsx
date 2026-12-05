@@ -5,6 +5,7 @@ import { motion } from 'framer-motion'
 import { Copy, Check, Tag, Clock, Store, AlertCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { fadeInUp } from '@/lib/animations'
+import { useRenderTime } from '@/hooks/useRenderTime'
 
 interface PromoCardProps {
   titre: string
@@ -13,6 +14,8 @@ interface PromoCardProps {
   expiration?: Date | string | null
   conditions?: string | null
   brandColor?: string
+  /** Heure du rendu serveur (ms), pour une page servie depuis le cache ISR. */
+  renderedAt?: number
 }
 
 export function PromoCard({
@@ -22,21 +25,22 @@ export function PromoCard({
   expiration,
   conditions,
   brandColor = '#FF6B35',
+  renderedAt,
 }: PromoCardProps) {
   const [copied, setCopied] = useState(false)
+  const nowMs = useRenderTime(renderedAt)
   // Un code vide ou fait d'espaces équivaut à une offre sans code
   const codeAffiche = code?.trim() || null
 
   const { isExpired, daysLeft } = useMemo(() => {
     if (expiration) {
-      const now = new Date()
       const exp = new Date(expiration)
-      const diff = exp.getTime() - now.getTime()
+      const diff = exp.getTime() - nowMs
       const days = Math.ceil(diff / (1000 * 60 * 60 * 24))
       return { isExpired: days < 0, daysLeft: days >= 0 ? days : null }
     }
     return { isExpired: false, daysLeft: null }
-  }, [expiration])
+  }, [expiration, nowMs])
 
   const copyToClipboard = async () => {
     if (!codeAffiche) return

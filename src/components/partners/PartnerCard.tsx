@@ -8,6 +8,7 @@ import { ExternalLink, Star, Tag, Copy, Check, Store, Clock } from 'lucide-react
 import { cardHover } from '@/lib/animations'
 import { normalizeImagePath } from '@/lib/utils'
 import { toast } from 'sonner'
+import { useRenderTime } from '@/hooks/useRenderTime'
 
 interface Partenaire {
   id: number
@@ -26,22 +27,25 @@ interface Partenaire {
 interface PartnerCardProps {
   partenaire: Partenaire
   featured?: boolean
+  /** Heure du rendu serveur (ms), pour une page servie depuis le cache ISR. */
+  renderedAt?: number
 }
 
-export function PartnerCard({ partenaire, featured = false }: PartnerCardProps) {
+export function PartnerCard({ partenaire, featured = false, renderedAt }: PartnerCardProps) {
   const shouldReduceMotion = useReducedMotion()
   const [copied, setCopied] = useState(false)
+  const nowMs = useRenderTime(renderedAt)
   // Un code vide ou fait d'espaces équivaut à une offre sans code
   const promoCode = partenaire.promoCode?.trim() || null
 
   // Vérifier si l'offre est expirée
   const isPromoExpired = partenaire.promoExpiration
-    ? new Date(partenaire.promoExpiration) < new Date()
+    ? new Date(partenaire.promoExpiration).getTime() < nowMs
     : false
 
   // Calculer les jours restants
   const daysLeft = partenaire.promoExpiration
-    ? Math.ceil((new Date(partenaire.promoExpiration).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24))
+    ? Math.ceil((new Date(partenaire.promoExpiration).getTime() - nowMs) / (1000 * 60 * 60 * 24))
     : null
 
   // Afficher la promo seulement si active et non expirée

@@ -3,7 +3,6 @@ import { notFound } from 'next/navigation'
 import Image from 'next/image'
 import Link from 'next/link'
 import { PageBackground } from '@/components/layout/PageBackground'
-import { getPageBackgroundImage } from '@/lib/settings'
 import {
   ExternalLink, Globe, Mail, Phone, Calendar, Heart,
   ArrowLeft,
@@ -21,18 +20,35 @@ import { PartnerCard } from '@/components/partners/PartnerCard'
 import { PromoCard } from '@/components/partners/PromoCard'
 import { BreadcrumbSchema } from '@/components/seo/StructuredData'
 import { buildMetadata } from '@/lib/seo'
+import {
+  getCachedAutresPartenaires,
+  getCachedPageBackgroundImage,
+  getCachedPartenaireBySlug,
+} from '@/lib/public-data'
 
-export const revalidate = 3600
+export const revalidate = 86400
 
 interface PageProps {
   params: Promise<{ slug: string }>
 }
 
+export async function generateStaticParams() {
+  try {
+    const partenaires = await prisma.partenaire.findMany({
+      where: { published: true, slug: { not: null } },
+      select: { slug: true },
+    })
+    return partenaires
+      .filter((partenaire): partenaire is { slug: string } => Boolean(partenaire.slug))
+      .map(({ slug }) => ({ slug }))
+  } catch {
+    return []
+  }
+}
+
 export async function generateMetadata({ params }: PageProps) {
   const { slug } = await params
-  const partenaire = await prisma.partenaire.findUnique({
-    where: { slug, published: true },
-  })
+  const partenaire = await getCachedPartenaireBySlug(slug)
 
   if (!partenaire) {
     return buildMetadata({
@@ -61,9 +77,7 @@ export async function generateMetadata({ params }: PageProps) {
 export default async function PartenaireDetailPage({ params }: PageProps) {
   const { slug } = await params
 
-  const partenaire = await prisma.partenaire.findUnique({
-    where: { slug, published: true },
-  })
+  const partenaire = await getCachedPartenaireBySlug(slug)
 
   if (!partenaire) {
     notFound()
@@ -86,21 +100,11 @@ export default async function PartenaireDetailPage({ params }: PageProps) {
     photo?: string
   } | null
 
-  // Récupérer d'autres partenaires similaires (même catégorie)
-  const autresPartenaires = await prisma.partenaire.findMany({
-    where: {
-      published: true,
-      id: { not: partenaire.id },
-      categorie: partenaire.categorie,
-    },
-    take: 3,
-    orderBy: [
-      { partenaire_majeur: 'desc' },
-      { ordre: 'asc' },
-    ],
-  })
-
-  const backgroundImage = await getPageBackgroundImage('partenaires')
+  const [autresPartenaires, backgroundImage] = await Promise.all([
+    getCachedAutresPartenaires(String(partenaire.id), partenaire.categorie),
+    getCachedPageBackgroundImage('partenaires'),
+  ])
+  const renderedAt = new Date().getTime()
   const brandColor = partenaire.couleurPrincipale || '#FF6B35'
 
   // Icônes pour les apports (rotation pour varier)
@@ -148,6 +152,7 @@ export default async function PartenaireDetailPage({ params }: PageProps) {
                     src={normalizeImagePath(partenaire.photoCouverture || undefined, backgroundImage || undefined)}
                     alt={`Couverture ${partenaire.nom}`}
                     fill
+                    sizes="(min-width: 1280px) 1216px, 100vw"
                     className="object-cover opacity-30"
                     priority
                   />
@@ -172,6 +177,7 @@ export default async function PartenaireDetailPage({ params }: PageProps) {
                         src={normalizeImagePath(partenaire.logo, '/img/partenaires/default.png')}
                         alt={partenaire.nom}
                         fill
+                        sizes="(min-width: 768px) 256px, 192px"
                         className="object-contain p-4"
                       />
                     </div>
@@ -486,6 +492,7 @@ export default async function PartenaireDetailPage({ params }: PageProps) {
                       src={normalizeImagePath(image, '/img/partenaires/default.png')}
                       alt={`${partenaire.nom} - Image ${index + 1}`}
                       fill
+                      sizes="(min-width: 1280px) 395px, (min-width: 1024px) 33vw, (min-width: 768px) 50vw, 100vw"
                       className="object-cover group-hover:scale-110 transition-transform duration-500"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
@@ -526,6 +533,7 @@ export default async function PartenaireDetailPage({ params }: PageProps) {
                           src={normalizeImagePath(temoignage.photo, '/img/default-avatar.png')}
                           alt={temoignage.auteur}
                           fill
+                          sizes="64px"
                           className="object-cover"
                         />
                       </div>
@@ -673,6 +681,7 @@ export default async function PartenaireDetailPage({ params }: PageProps) {
                 expiration={partenaire.promoExpiration}
                 conditions={partenaire.promoConditions}
                 brandColor={brandColor}
+                renderedAt={renderedAt}
               />
             </div>
           </section>
@@ -685,7 +694,7 @@ export default async function PartenaireDetailPage({ params }: PageProps) {
               <h2 className="text-2xl font-bold text-white mb-6">Autres partenaires</h2>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {autresPartenaires.map((p) => (
-                  <PartnerCard key={p.id} partenaire={p} featured={p.partenaire_majeur} />
+                  <PartnerCard key={p.id} partenaire={p} featured={p.partenaire_majeur} renderedAt={renderedAt} />
                 ))}
               </div>
               <div className="text-center mt-8">

@@ -18,6 +18,13 @@ describe('configuration Next.js', () => {
     }
   })
 
+  test('les paramètres d’optimisation d’images limitent les variantes', () => {
+    expect(nextConfig.images?.formats).toEqual(['image/webp'])
+    expect(nextConfig.images?.minimumCacheTTL).toBe(2678400)
+    expect(nextConfig.images?.deviceSizes).toEqual([640, 1080, 1920])
+    expect(nextConfig.images?.imageSizes).toEqual([64, 128, 256])
+  })
+
   test('les en-têtes de sécurité couvrent toutes les routes', async () => {
     const regles = (await nextConfig.headers?.()) ?? []
     const toutes = regles.find(regle => regle.source === '/:path*')

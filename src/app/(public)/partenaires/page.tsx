@@ -1,14 +1,13 @@
 import { Suspense } from 'react'
-import { prisma } from '@/lib/prisma'
 import { PartnersPageClient } from '@/components/partners/PartnersPageClient'
 import type { PartenaireListe } from '@/components/partners/PartnerListItem'
 import { PageBackground } from '@/components/layout/PageBackground'
-import { getPageBackgroundImage } from '@/lib/settings'
 import Link from 'next/link'
 import { BreadcrumbSchema } from '@/components/seo/StructuredData'
 import { buildMetadata } from '@/lib/seo'
+import { getCachedPageBackgroundImage, getCachedPartenairesList } from '@/lib/public-data'
 
-export const revalidate = 1800
+export const revalidate = 86400
 
 export const metadata = buildMetadata({
   title: 'Nos Partenaires',
@@ -27,29 +26,10 @@ function rangSecteur(categorie: string) {
 }
 
 export default async function PartenairesPage() {
-  const partenaires = await prisma.partenaire.findMany({
-    where: { published: true },
-    orderBy: [
-      { partenaire_majeur: 'desc' },
-      { ordre: 'asc' },
-      { nom: 'asc' },
-    ],
-    select: {
-      id: true,
-      nom: true,
-      slug: true,
-      categorie: true,
-      logo: true,
-      description: true,
-      promoActive: true,
-      promoTitre: true,
-      promoCode: true,
-      promoExpiration: true,
-    },
-  })
-
-  // Récupérer l'image de fond
-  const backgroundImage = await getPageBackgroundImage('partenaires')
+  const [partenaires, backgroundImage] = await Promise.all([
+    getCachedPartenairesList(),
+    getCachedPageBackgroundImage('partenaires'),
+  ])
 
   // Offre licenciés : active, avec un titre et non expirée. Le code n'est transmis que s'il est renseigné.
   const maintenant = new Date()

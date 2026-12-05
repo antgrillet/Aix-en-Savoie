@@ -7,6 +7,7 @@ import { equipeSchema } from '@/lib/validations/equipe'
 import { ordreSchema } from '@/lib/validations/ordre'
 import { requireAdmin } from '@/lib/auth-utils'
 import { deleteImage } from '@/lib/blob'
+import { revalidateEquipesPublic } from '@/lib/public-revalidation'
 
 function buildSlug(nom: string) {
   return nom
@@ -14,14 +15,6 @@ function buildSlug(nom: string) {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]+/g, '-')
-}
-
-function revalidateEquipesPublic(...slugs: (string | null | undefined)[]) {
-  revalidatePath('/equipes')
-  revalidatePath('/')
-  for (const slug of new Set(slugs.filter(Boolean))) {
-    revalidatePath(`/equipes/${slug}`)
-  }
 }
 
 export async function getEquipes() {

@@ -1,15 +1,18 @@
 import { Suspense } from 'react'
-import { prisma } from '@/lib/prisma'
 import { TeamsPageClient } from '@/components/teams/TeamsPageClient'
 import { TeamsGrid } from '@/components/teams/TeamsGrid'
 import type { EquipeListe } from '@/components/teams/types'
 import { PageBackground } from '@/components/layout/PageBackground'
-import { getPageBackgroundImage } from '@/lib/settings'
 import { BreadcrumbSchema } from '@/components/seo/StructuredData'
 import { buildMetadata } from '@/lib/seo'
 import { formatDateHeure } from '@/lib/dates'
+import {
+  getCachedEquipesList,
+  getCachedPageBackgroundImage,
+  getMatchWindowStart,
+} from '@/lib/public-data'
 
-export const revalidate = 1800
+export const revalidate = 3600
 
 export const metadata = buildMetadata({
   title: 'Nos Équipes',
@@ -31,32 +34,15 @@ const creneauCourt = (jour: string, horaire: string) => {
 }
 
 export default async function EquipesPage() {
+  const now = new Date()
   const [equipes, backgroundImage] = await Promise.all([
-    prisma.equipe.findMany({
-      where: { published: true },
-      orderBy: { ordre: 'asc' },
-      select: {
-        id: true,
-        nom: true,
-        slug: true,
-        categorie: true,
-        photo: true,
-        entrainements: { select: { id: true, jour: true, horaire: true }, orderBy: { id: 'asc' } },
-        classement: { select: { position: true, club: true } },
-        matchs: {
-          where: { published: true, termine: false, date: { gte: new Date() } },
-          orderBy: { date: 'asc' },
-          take: 1,
-          select: { adversaire: true, date: true, domicile: true },
-        },
-      },
-    }),
-    getPageBackgroundImage('equipes'),
+    getCachedEquipesList(getMatchWindowStart(now)),
+    getCachedPageBackgroundImage('equipes'),
   ])
 
   const liste: EquipeListe[] = equipes.map((equipe) => {
     const nous = equipe.classement.find((ligne) => estNotreClub(ligne.club))
-    const match = equipe.matchs[0]
+    const match = equipe.matchs.find((m) => m.date >= now)
     return {
       id: equipe.id,
       nom: equipe.nom,

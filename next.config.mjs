@@ -17,7 +17,10 @@ const nextConfig = {
         hostname: 'media-logos-clubs.ffhandball.fr',
       },
     ],
-    formats: ['image/avif', 'image/webp'],
+    formats: ['image/webp'],
+    minimumCacheTTL: 2678400,
+    deviceSizes: [640, 1080, 1920],
+    imageSizes: [64, 128, 256],
   },
   async redirects() {
     // L'espace bénévoles a été retiré du site (novembre 2026)
